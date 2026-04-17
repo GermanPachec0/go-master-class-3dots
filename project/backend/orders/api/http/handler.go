@@ -3,8 +3,6 @@ package http
 import (
 	"context"
 
-	"eats/backend/common"
-
 	"github.com/google/uuid"
 )
 
@@ -14,13 +12,16 @@ func NewHandler() Handler {
 	return Handler{}
 }
 
-func Register(ctx context.Context, e common.EchoRouter, handler Handler) error {
-	RegisterHandlers(e, NewStrictHandler(handler, nil))
-	return nil
+func (h Handler) RegisterCustomer(ctx context.Context, request RegisterCustomerRequestObject) (RegisterCustomerResponseObject, error) {
+	customerUUID := uuid.New()
+
+	return RegisterCustomer201JSONResponse{
+		CustomerUuid: customerUUID,
+	}, nil
 }
 
-func (h Handler) RegisterCustomer(ctx context.Context, request RegisterCustomerRequestObject) (RegisterCustomerResponseObject, error) {
-	return RegisterCustomer201JSONResponse{
-		CustomerUuid: uuid.New(),
-	}, nil
+func Register(ctx context.Context, e EchoRouter, handler Handler) error {
+	RegisterHandlers(e, NewStrictHandler(handler, nil))
+
+	return nil
 }
