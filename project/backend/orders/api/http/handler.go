@@ -31,10 +31,10 @@ func (h Handler) RegisterCustomer(ctx context.Context, request RegisterCustomerR
 		return nil, fmt.Errorf("invalid address: %w", err)
 	}
 
-	customerUUID := common.NewUUIDv7()
+	customerUUID := CustomerUUID{common.NewUUIDv7()}
 
 	err = h.service.RegisterCustomer(ctx, app.Customer{
-		CustomerUUID: app.CustomerUUID{UUID: customerUUID},
+		CustomerUUID: customerUUID,
 		Name:         request.Body.Name,
 		Email:        string(request.Body.Email),
 		// address should be ideally normalized to ensure consistent city names and postal codes
