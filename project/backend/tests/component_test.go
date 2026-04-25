@@ -1,17 +1,23 @@
+// This file contains tests that are executed to verify your solution.
+// It's read-only, so all modifications will be ignored.
 package tests_test
 
 import (
-	"eats/backend/common/testutils"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"eats/backend/common/testutils"
 )
 
 func TestComponent_CriticalFlow(t *testing.T) {
 	t.Parallel()
-	country := testutils.GenerateRandomCountry()
-	ctx := t.Context()
-	customerUUID := registerCustomerInCity(ctx, t, newTestClients(t), country, "Some City")
+	clients := newTestClients(t)
 
-	assert.NotEmpty(t, customerUUID.UUID.String())
+	ctx := t.Context()
+
+	country := testutils.GenerateRandomCountry()
+
+	customerUUID := registerCustomerInCity(ctx, t, clients, country, "Some city")
+	assert.NotEmpty(t, customerUUID)
 }
