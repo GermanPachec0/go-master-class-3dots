@@ -16,11 +16,9 @@ func NewService(
 	if customerRepository == nil {
 		panic("customerRepository cannot be nil")
 	}
-
 	if restaurantRepository == nil {
 		panic("restaurantRepository cannot be nil")
 	}
-
 	if modules == nil {
 		panic("modules cannot be nil")
 	}

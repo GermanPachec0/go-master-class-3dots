@@ -30,18 +30,17 @@ func NewRestaurantRepository(db *pgxpool.Pool) *RestaurantRepository {
 
 func (r *RestaurantRepository) UpsertRestaurant(ctx context.Context, restaurantUUID app.RestaurantUUID, restaurant app.OnboardRestaurant) error {
 	return common.UpdateInTx(ctx, r.db, func(ctx context.Context, tx pgx.Tx) error {
-		log.FromContext(ctx).With("restaurant_uuid", restaurantUUID).Info("Upserting restaurant")
-		tx, err := r.db.BeginTx(ctx, pgx.TxOptions{
-			IsoLevel: pgx.RepeatableRead,
-		})
-		if err != nil {
-			return fmt.Errorf("failed to begin transaction: %w", err)
-		}
 		queries := dbmodels.New(tx)
 
-		getCurrentMenu, err := queries.GetRestaurantMenu(ctx, restaurantUUID)
+		log.FromContext(ctx).With("restaurant_uuid", restaurantUUID).Info("Upserting restaurant")
+
+		currentMenuItems, err := queries.GetRestaurantMenu(ctx, restaurantUUID)
 		if err != nil {
-			return err
+			return fmt.Errorf("get current restaurant menu failed: %w", err)
+		}
+		currentMenuItemsUUIDs := make([]app.RestaurantMenuItemUUID, len(currentMenuItems))
+		for i, item := range currentMenuItems {
+			currentMenuItemsUUIDs[i] = item.OrdersRestaurantMenuItem.RestaurantMenuItemUuid
 		}
 
 		dbRestaurant, err := queries.UpsertRestaurant(ctx, dbmodels.UpsertRestaurantParams{
@@ -75,11 +74,23 @@ func (r *RestaurantRepository) UpsertRestaurant(ctx context.Context, restaurantU
 			}
 		}
 
-		menuToArchive := restaurantMenuToArchive(getCurrentMenu, restaurant.MenuItems)
-
-		err = queries.ArchiveMenuItems(ctx, menuToArchive)
-		if err != nil {
-			return fmt.Errorf("archive restaurant menu positions failed: %w", err)
+		menuItemsToArchive := make([]common.UUID, 0)
+		for _, u := range currentMenuItemsUUIDs {
+			found := false
+			for _, c := range restaurant.MenuItems {
+				if u == c.MenuItemUUID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				menuItemsToArchive = append(menuItemsToArchive, u.UUID)
+			}
+		}
+		if len(menuItemsToArchive) > 0 {
+			if err := queries.ArchiveMenuItems(ctx, menuItemsToArchive); err != nil {
+				return fmt.Errorf("archive menu positions failed: %w", err)
+			}
 		}
 
 		return nil
@@ -121,20 +132,4 @@ func (r *RestaurantRepository) GetRestaurantMenu(ctx context.Context, restaurant
 		Currency:       restaurant.Currency,
 		Positions:      items,
 	}, nil
-}
-
-func restaurantMenuToArchive(currentMenu []dbmodels.GetRestaurantMenuRow, newMenu []app.MenuItem) []common.UUID {
-	newMenuMap := make(map[app.RestaurantMenuItemUUID]app.MenuItem)
-	for _, item := range newMenu {
-		newMenuMap[item.MenuItemUUID] = item
-	}
-
-	var menuToArchive []common.UUID
-	for _, currentItem := range currentMenu {
-		if _, exists := newMenuMap[currentItem.OrdersRestaurantMenuItem.RestaurantMenuItemUuid]; !exists {
-			menuToArchive = append(menuToArchive, common.UUID(currentItem.OrdersRestaurantMenuItem.RestaurantMenuItemUuid.UUID))
-		}
-	}
-
-	return menuToArchive
 }
