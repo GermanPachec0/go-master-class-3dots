@@ -65,6 +65,46 @@ func openapiAddressToSharedAddress(addr Address) (shared.Address, error) {
 	return sharedAddr, nil
 }
 
+func (h Handler) CustomerCreateQuote(ctx context.Context, request CustomerCreateQuoteRequestObject) (CustomerCreateQuoteResponseObject, error) {
+	if request.Params.CustomerUUID.IsZero() {
+		return nil, common.NewUnauthorizedError("missing-customer-uuid", "customer UUID is required")
+	}
+
+	var items []app.CreateQuoteItem
+	for _, item := range request.Body.Items {
+		items = append(items, app.CreateQuoteItem{
+			MenuItemUUID: item.MenuItemUuid,
+			Quantity:     item.Quantity,
+		})
+	}
+
+	addr, err := openapiAddressToSharedAddress(request.Body.DeliveryAddress)
+	if err != nil {
+		return nil, common.NewInvalidInputError("invalid-address", "invalid address: %s", err)
+	}
+
+	quote, err := h.service.CreateQuote(ctx, app.CreateQuote{
+		request.Params.CustomerUUID,
+		request.Body.RestaurantUuid,
+		items,
+		addr,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return CustomerCreateQuote201JSONResponse{
+		quote.Currency,
+		quote.DeliveryFeeGross,
+		quote.ExpirationTime(),
+		quote.ItemsSubtotalGross,
+		quote.QuoteUUID,
+		quote.ServiceFeeGross,
+		quote.TotalAmountGross,
+		quote.TotalTax,
+	}, nil
+}
+
 func (h Handler) OnboardRestaurant(ctx context.Context, request OnboardRestaurantRequestObject) (OnboardRestaurantResponseObject, error) {
 	if request.Params.OperatorUUID.IsZero() {
 		return nil, common.NewUnauthorizedError("missing-operator-uuid", "operator UUID is required")
@@ -101,35 +141,6 @@ func (h Handler) OnboardRestaurant(ctx context.Context, request OnboardRestauran
 	}
 
 	return OnboardRestaurant204Response{}, nil
-}
-
-func (h Handler) CustomerCreateQuote(ctx context.Context, request CustomerCreateQuoteRequestObject) (CustomerCreateQuoteResponseObject, error) {
-	var quoteItems []app.CreateQuoteItem
-	for _, items := range request.Body.Items {
-		quoteItems = append(quoteItems, app.CreateQuoteItem{
-			MenuItemUUID: items.MenuItemUuid,
-			Quantity:     items.Quantity,
-		})
-	}
-
-	address, err := openapiAddressToSharedAddress(request.Body.DeliveryAddress)
-	if err != nil {
-		return nil, common.NewInvalidInputError("invalid-address", "invalid address: %s", err)
-	}
-
-	quote, err := h.service.CreateQuote(ctx, app.CreateQuote{
-		RestaurantUUID:  request.Body.RestaurantUuid,
-		CustomerUUID:    request.Params.CustomerUUID,
-		DeliveryAddress: address,
-		QuoteItems:      quoteItems,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return CustomerCreateQuote201JSONResponse{
-		QuoteUuid: quote.QuoteUUID,
-	}, nil
 }
 
 func Register(ctx context.Context, e EchoRouter, handler Handler) error {
