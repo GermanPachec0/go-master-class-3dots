@@ -50,6 +50,11 @@ type QuoteMenuItem struct {
 }
 
 type OrderRepository interface {
+	GetRestaurant(
+		ctx context.Context,
+		restaurantUUID RestaurantUUID,
+	) (Restaurant, error)
+
 	CreateQuote(
 		ctx context.Context,
 		restaurantUUID RestaurantUUID,
@@ -60,8 +65,6 @@ type OrderRepository interface {
 			restaurant Restaurant,
 		) (Quote, []QuoteMenuItem, error),
 	) (Quote, error)
-
-	GetRestaurant(ctx context.Context, restaurantUUID RestaurantUUID) (Restaurant, error)
 }
 
 type CreateQuote struct {
@@ -128,6 +131,11 @@ func (s *Service) CreateQuote(ctx context.Context, req CreateQuote) (Quote, erro
 			Quantity:     item.Quantity,
 		})
 	}
+
+	// Call the delivery and billing services before starting the transaction. If these ran inside
+	// the transaction, a slow response would hold a database connection the entire time. If
+	// other modules share the same database, exhausting the pool this way is a self-inflicted DDoS.
+	// In production, use a separate database user per module with its own connection limit.
 	restaurant, err := s.orderRepository.GetRestaurant(ctx, req.RestaurantUUID)
 	if err != nil {
 		return Quote{}, err
@@ -186,9 +194,7 @@ func (s *Service) CreateQuote(ctx context.Context, req CreateQuote) (Quote, erro
 
 			serviceFeeGross := itemsSubtotal.Mul(decimal.RequireFromString("0.06")).RoundBank(2) // 6%
 
-			deliveryFeeGross := deliveryFee.GrossFee
-
-			totalAmount := itemsSubtotal.Add(serviceFeeGross).Add(deliveryFeeGross)
+			totalAmount := itemsSubtotal.Add(serviceFeeGross).Add(deliveryFee.GrossFee)
 
 			return Quote{
 				QuoteUUID:      QuoteUUID{common.NewUUIDv7()},
@@ -199,7 +205,7 @@ func (s *Service) CreateQuote(ctx context.Context, req CreateQuote) (Quote, erro
 
 				ItemsSubtotalGross: itemsSubtotal,
 				ServiceFeeGross:    serviceFeeGross,
-				DeliveryFeeGross:   deliveryFeeGross,
+				DeliveryFeeGross:   deliveryFee.GrossFee,
 				TotalAmountGross:   totalAmount,
 
 				TotalTax: totalAmount.Div(decimal.RequireFromString("1.23")).RoundBank(2),
@@ -208,10 +214,6 @@ func (s *Service) CreateQuote(ctx context.Context, req CreateQuote) (Quote, erro
 			}, quoteItemPositions, nil
 		},
 	)
-}
-
-func (s *Service) GetRestaurant(ctx context.Context, restaurantUUID RestaurantUUID) (Restaurant, error) {
-	return s.orderRepository.GetRestaurant(ctx, restaurantUUID)
 }
 
 func ensureQuoteItemsAreNotArchived(menuItems map[RestaurantMenuItemUUID]MenuItem) error {

@@ -11,8 +11,8 @@ import (
 // ListMenuItemsFilter contains optional filters for the menu items query.
 type ListMenuItemsFilter struct {
 	RestaurantName *string
-	OrderBy        *string
 	Search         *string
+	OrderBy        *string
 }
 
 // ReadModel is an interface for the read model that lists menu items.
@@ -163,7 +163,7 @@ func (h Handler) OnboardRestaurant(ctx context.Context, request OnboardRestauran
 }
 
 // ListMenuItems returns all active menu items with their restaurant information.
-// Supports optional filtering by restaurant name and ordering.
+// Supports optional filtering by restaurant name, full-text search, and ordering.
 func (h Handler) ListMenuItems(ctx context.Context, request ListMenuItemsRequestObject) (ListMenuItemsResponseObject, error) {
 	var orderBy *string
 	if request.Params.OrderBy != nil {
@@ -173,8 +173,8 @@ func (h Handler) ListMenuItems(ctx context.Context, request ListMenuItemsRequest
 
 	filter := ListMenuItemsFilter{
 		RestaurantName: request.Params.RestaurantName,
-		OrderBy:        orderBy,
 		Search:         request.Params.Search,
+		OrderBy:        orderBy,
 	}
 
 	items, err := h.readModel.ListMenuItemsWithRestaurant(ctx, filter)
