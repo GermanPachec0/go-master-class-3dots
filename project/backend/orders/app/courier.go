@@ -2,25 +2,65 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"eats/backend/common"
 )
-
-type CourierRepository interface {
-	RegisterCourier(ctx context.Context, courier Courier) (CourierUUID, error)
-}
 
 type CourierUUID struct {
 	common.UUID
 }
 
-type Courier struct {
-	CourierUUID CourierUUID
+type RegisterCourier struct {
 	Name        string
 	PhoneNumber string
 	City        string
 }
 
-func (s *Service) RegisterCourier(ctx context.Context, courier Courier) (CourierUUID, error) {
-	return s.courierRepository.RegisterCourier(ctx, courier)
+type CourierRepository interface {
+	RegisterCourier(ctx context.Context, courierUUID CourierUUID, courier RegisterCourier) error
+}
+
+func (s *Service) RegisterCourier(ctx context.Context, req RegisterCourier) (CourierUUID, error) {
+	courierUUID := CourierUUID{common.NewUUIDv7()}
+
+	var validationDetails []common.ErrorDetails
+
+	if strings.TrimSpace(req.Name) == "" {
+		validationDetails = append(validationDetails, common.ErrorDetails{
+			EntityType: "courier",
+			EntityID:   courierUUID.String(),
+			ErrorSlug:  "invalid-name",
+			Message:    "courier name cannot be empty",
+		})
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		validationDetails = append(validationDetails, common.ErrorDetails{
+			EntityType: "courier",
+			EntityID:   courierUUID.String(),
+			ErrorSlug:  "invalid-phone-number",
+			Message:    "courier phone number cannot be empty",
+		})
+	}
+	if strings.TrimSpace(req.City) == "" {
+		validationDetails = append(validationDetails, common.ErrorDetails{
+			EntityType: "courier",
+			EntityID:   courierUUID.String(),
+			ErrorSlug:  "invalid-city",
+			Message:    "courier city cannot be empty",
+		})
+	}
+	if len(validationDetails) > 0 {
+		return CourierUUID{}, common.NewInvalidInputError(
+			"invalid-courier-data",
+			"invalid courier data",
+		).WithDetails(validationDetails)
+	}
+
+	err := s.courierRepository.RegisterCourier(ctx, courierUUID, req)
+	if err != nil {
+		return CourierUUID{}, err
+	}
+
+	return courierUUID, nil
 }

@@ -2,7 +2,6 @@ package http
 
 import (
 	"context"
-	"strings"
 
 	"eats/backend/common"
 	"eats/backend/common/shared"
@@ -12,8 +11,8 @@ import (
 // ListMenuItemsFilter contains optional filters for the menu items query.
 type ListMenuItemsFilter struct {
 	RestaurantName *string
-	OrderBy        *string
 	Search         *string
+	OrderBy        *string
 }
 
 // ReadModel is an interface for the read model that lists menu items.
@@ -67,6 +66,23 @@ func (h Handler) RegisterCustomer(ctx context.Context, request RegisterCustomerR
 
 	return RegisterCustomer201JSONResponse{
 		CustomerUuid: customerUUID,
+	}, nil
+}
+
+func (h Handler) RegisterCourier(ctx context.Context, request RegisterCourierRequestObject) (RegisterCourierResponseObject, error) {
+	courierUUID, err := h.service.RegisterCourier(ctx, app.RegisterCourier{
+		Name:        request.Body.Name,
+		PhoneNumber: request.Body.PhoneNumber,
+		// city should be ideally normalized to ensure consistent city names
+		// across customers, restaurants, and delivery addresses
+		City: request.Body.City,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return RegisterCourier201JSONResponse{
+		CourierUuid: courierUUID,
 	}, nil
 }
 
@@ -164,7 +180,7 @@ func (h Handler) OnboardRestaurant(ctx context.Context, request OnboardRestauran
 }
 
 // ListMenuItems returns all active menu items with their restaurant information.
-// Supports optional filtering by restaurant name and ordering.
+// Supports optional filtering by restaurant name, full-text search, and ordering.
 func (h Handler) ListMenuItems(ctx context.Context, request ListMenuItemsRequestObject) (ListMenuItemsResponseObject, error) {
 	var orderBy *string
 	if request.Params.OrderBy != nil {
@@ -174,8 +190,8 @@ func (h Handler) ListMenuItems(ctx context.Context, request ListMenuItemsRequest
 
 	filter := ListMenuItemsFilter{
 		RestaurantName: request.Params.RestaurantName,
-		OrderBy:        orderBy,
 		Search:         request.Params.Search,
+		OrderBy:        orderBy,
 	}
 
 	items, err := h.readModel.ListMenuItemsWithRestaurant(ctx, filter)
@@ -184,56 +200,6 @@ func (h Handler) ListMenuItems(ctx context.Context, request ListMenuItemsRequest
 	}
 
 	return ListMenuItems200JSONResponse(items), nil
-}
-
-func (h Handler) RegisterCourier(ctx context.Context, request RegisterCourierRequestObject) (RegisterCourierResponseObject, error) {
-	var validationErrors []ErrorDetails
-
-	if strings.TrimSpace(request.Body.Name) == "" {
-		validationErrors = append(validationErrors, ErrorDetails{
-			ErrorSlug: "empty-name",
-			Message:   "name cannot be empty",
-		})
-	}
-
-	if strings.TrimSpace(request.Body.City) == "" {
-		validationErrors = append(validationErrors, ErrorDetails{
-			ErrorSlug: "empty-city",
-			Message:   "city cannot be empty",
-		})
-	}
-
-	if strings.TrimSpace(request.Body.PhoneNumber) == "" {
-		validationErrors = append(validationErrors, ErrorDetails{
-			ErrorSlug: "empty-phone-number",
-			Message:   "phone number cannot be empty",
-		})
-	}
-
-	if len(validationErrors) > 0 {
-		return RegisterCourier400JSONResponse{
-			BadRequestJSONResponse: BadRequestJSONResponse{
-				Slug:    "invalid-courier-data",
-				Message: "invalid courier data",
-				Details: validationErrors,
-			},
-		}, nil
-	}
-
-	courierUUID := CourierUUID{common.NewUUIDv7()}
-	courierUUID, err := h.service.RegisterCourier(ctx, app.Courier{
-		CourierUUID: courierUUID,
-		Name:        request.Body.Name,
-		PhoneNumber: request.Body.PhoneNumber,
-		City:        request.Body.City,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return RegisterCourier201JSONResponse{
-		CourierUuid: courierUUID,
-	}, nil
 }
 
 func Register(ctx context.Context, e EchoRouter, handler Handler) error {
