@@ -1,3 +1,12 @@
+-- name: GetOrder :one
+SELECT
+	*
+FROM
+	orders.orders AS orders
+WHERE
+	order_uuid = $1
+LIMIT 1;
+
 -- Quotes are immutable - no update query exists. If needed, create a new quote.
 -- name: AddQuote :exec
 INSERT INTO orders.quotes (
@@ -75,27 +84,17 @@ VALUES
 ON CONFLICT (order_uuid) DO NOTHING
 ;
 
-
 -- name: UpdateOrder :exec
 UPDATE
-    orders.orders
-SET
-    courier_uuid = COALESCE(sqlc.narg(courier_uuid), courier_uuid),
-    ordered_at = COALESCE(sqlc.narg(ordered_at), ordered_at),
-    restaurant_confirmed_at = COALESCE(sqlc.narg(restaurant_confirmed_at), restaurant_confirmed_at),
-    courier_accepted_at = COALESCE(sqlc.narg(courier_accepted_at), courier_accepted_at),
-    restaurant_prepared_at = COALESCE(sqlc.narg(restaurant_prepared_at), restaurant_prepared_at),
-    picked_up_at = COALESCE(sqlc.narg(picked_up_at), picked_up_at),
-    delivered_at = COALESCE(sqlc.narg(delivered_at), delivered_at)
-WHERE
-    order_uuid = $1;
-
-
--- name: GetOrder :one
-SELECT
-	*
-FROM
 	orders.orders
+SET
+	courier_uuid = COALESCE(sqlc.narg(courier_uuid), courier_uuid),
+	ordered_at = COALESCE(sqlc.narg(ordered_at), ordered_at),
+	restaurant_confirmed_at = COALESCE(sqlc.narg(restaurant_confirmed_at), restaurant_confirmed_at),
+	courier_accepted_at = COALESCE(sqlc.narg(courier_accepted_at), courier_accepted_at),
+	restaurant_prepared_at = COALESCE(sqlc.narg(restaurant_prepared_at), restaurant_prepared_at),
+	picked_up_at = COALESCE(sqlc.narg(picked_up_at), picked_up_at),
+	delivered_at = COALESCE(sqlc.narg(delivered_at), delivered_at)
 WHERE
 	order_uuid = $1
-LIMIT 1;
+;
