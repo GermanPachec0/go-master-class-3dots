@@ -169,7 +169,7 @@ const getOrder = `-- name: GetOrder :one
 SELECT
 	order_uuid, quote_uuid, customer_uuid, restaurant_uuid, courier_uuid, delivery_address, ordered_at, restaurant_confirmed_at, courier_accepted_at, restaurant_prepared_at, picked_up_at, delivered_at, items_subtotal_gross, service_fee_gross, delivery_fee_gross, total_amount_gross, total_tax, currency
 FROM
-	orders.orders
+	orders.orders AS orders
 WHERE
 	order_uuid = $1
 LIMIT 1
@@ -264,17 +264,17 @@ func (q *Queries) GetQuoteItems(ctx context.Context, quoteUuid app.QuoteUUID) ([
 
 const updateOrder = `-- name: UpdateOrder :exec
 UPDATE
-    orders.orders
+	orders.orders
 SET
-    courier_uuid = COALESCE($2, courier_uuid),
-    ordered_at = COALESCE($3, ordered_at),
-    restaurant_confirmed_at = COALESCE($4, restaurant_confirmed_at),
-    courier_accepted_at = COALESCE($5, courier_accepted_at),
-    restaurant_prepared_at = COALESCE($6, restaurant_prepared_at),
-    picked_up_at = COALESCE($7, picked_up_at),
-    delivered_at = COALESCE($8, delivered_at)
+	courier_uuid = COALESCE($2, courier_uuid),
+	ordered_at = COALESCE($3, ordered_at),
+	restaurant_confirmed_at = COALESCE($4, restaurant_confirmed_at),
+	courier_accepted_at = COALESCE($5, courier_accepted_at),
+	restaurant_prepared_at = COALESCE($6, restaurant_prepared_at),
+	picked_up_at = COALESCE($7, picked_up_at),
+	delivered_at = COALESCE($8, delivered_at)
 WHERE
-    order_uuid = $1
+	order_uuid = $1
 `
 
 type UpdateOrderParams struct {
