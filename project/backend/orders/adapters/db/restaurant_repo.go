@@ -144,3 +144,25 @@ func (r *RestaurantRepository) RestaurantName(ctx context.Context, restaurantUUI
 
 	return restaurantName, nil
 }
+
+func (r *RestaurantRepository) ListRestaurants(ctx context.Context) ([]app.Restaurant, error) {
+	queries := dbmodels.New(r.db)
+
+	dbRestaurants, err := queries.ListRestaurants(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list restaurants failed: %w", err)
+	}
+
+	restaurants := make([]app.Restaurant, len(dbRestaurants))
+	for i, dbRestaurant := range dbRestaurants {
+		restaurants[i] = app.Restaurant{
+			RestaurantUUID: dbRestaurant.RestaurantUuid,
+			Name:           dbRestaurant.Name,
+			Address:        dbRestaurant.Address,
+			Currency:       dbRestaurant.Currency,
+			Description:    dbRestaurant.Description,
+		}
+	}
+
+	return restaurants, nil
+}

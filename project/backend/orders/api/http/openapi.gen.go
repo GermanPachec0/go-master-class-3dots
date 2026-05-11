@@ -291,9 +291,6 @@ type ReportPickup struct {
 type Restaurant struct {
 	Address Address `json:"address"`
 
-	// Currency Currency code in ISO 4217 format
-	Currency Currency `json:"currency"`
-
 	// Description Restaurant description
 	Description string `json:"description"`
 

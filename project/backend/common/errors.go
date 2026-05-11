@@ -71,6 +71,14 @@ func NewInvalidInputError(slug, publicErrorFormat string, a ...any) Error {
 	}
 }
 
+func NewConflictError(slug, publicErrorFormat string, a ...any) Error {
+	return Error{
+		HttpErrorCode: http.StatusConflict,
+		PublicError:   fmt.Sprintf(publicErrorFormat, a...),
+		ErrorSlug:     slug,
+	}
+}
+
 func NewUnauthorizedError(slug, publicErrorFormat string, a ...any) Error {
 	return Error{
 		HttpErrorCode: http.StatusUnauthorized,
@@ -90,14 +98,6 @@ func NewForbiddenError(slug, publicErrorFormat string, a ...any) Error {
 func NewExpiredError(slug, publicErrorFormat string, a ...any) Error {
 	return Error{
 		HttpErrorCode: http.StatusGone,
-		PublicError:   fmt.Sprintf(publicErrorFormat, a...),
-		ErrorSlug:     slug,
-	}
-}
-
-func NewConflictError(slug, publicErrorFormat string, a ...any) Error {
-	return Error{
-		HttpErrorCode: http.StatusConflict,
 		PublicError:   fmt.Sprintf(publicErrorFormat, a...),
 		ErrorSlug:     slug,
 	}

@@ -2,7 +2,6 @@ package http
 
 import (
 	"context"
-	"time"
 
 	"eats/backend/common"
 	"eats/backend/common/shared"
@@ -20,13 +19,12 @@ type ListMenuItemsFilter struct {
 // It is defined here (consumer side) to allow for easy testing and decoupling.
 type ReadModel interface {
 	ListMenuItemsWithRestaurant(ctx context.Context, filter ListMenuItemsFilter) ([]MenuItemWithRestaurant, error)
-	ListRestaurants(ctx context.Context) ([]Restaurant, error)
-	CustomerGetRestaurantMenu(ctx context.Context, restaurantUUID app.RestaurantUUID) ([]MenuItem, error)
-	CustomerGetRestaurant(ctx context.Context, restaurantUUID app.RestaurantUUID) (Restaurant, error)
 }
 
 type RestaurantReader interface {
 	RestaurantName(ctx context.Context, restaurantUUID app.RestaurantUUID) (string, error)
+	ListRestaurants(ctx context.Context) ([]app.Restaurant, error)
+	GetRestaurantMenu(ctx context.Context, restaurantUUID app.RestaurantUUID) (app.RestaurantMenu, error)
 }
 
 type Handler struct {
@@ -98,6 +96,57 @@ func (h Handler) RegisterCourier(ctx context.Context, request RegisterCourierReq
 	return RegisterCourier201JSONResponse{
 		CourierUuid: courierUUID,
 	}, nil
+}
+
+func (h Handler) CourierAcceptDelivery(ctx context.Context, request CourierAcceptDeliveryRequestObject) (CourierAcceptDeliveryResponseObject, error) {
+	if request.Params.CourierUUID.IsZero() {
+		return nil, common.NewUnauthorizedError("missing-courier-uuid", "courier UUID is required")
+	}
+
+	err := h.service.CourierAcceptDelivery(
+		ctx,
+		request.Params.CourierUUID,
+		request.Body.OrderUuid,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return CourierAcceptDelivery202Response{}, nil
+}
+
+func (h Handler) RestaurantAcceptOrder(ctx context.Context, request RestaurantAcceptOrderRequestObject) (RestaurantAcceptOrderResponseObject, error) {
+	if request.Params.RestaurantUUID.IsZero() {
+		return nil, common.NewUnauthorizedError("missing-restaurant-uuid", "restaurant UUID is required")
+	}
+
+	err := h.service.AcceptOrder(
+		ctx,
+		request.Params.RestaurantUUID,
+		request.Body.OrderUuid,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return RestaurantAcceptOrder202Response{}, nil
+}
+
+func (h Handler) RestaurantMarkOrderReadyForPickup(ctx context.Context, request RestaurantMarkOrderReadyForPickupRequestObject) (RestaurantMarkOrderReadyForPickupResponseObject, error) {
+	if request.Params.RestaurantUUID.IsZero() {
+		return nil, common.NewUnauthorizedError("missing-restaurant-uuid", "restaurant UUID is required")
+	}
+
+	err := h.service.MarkOrderAsReadyForPickup(
+		ctx,
+		request.Params.RestaurantUUID,
+		request.Body.OrderUuid,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return RestaurantMarkOrderReadyForPickup202Response{}, nil
 }
 
 func (h Handler) CustomerCreateQuote(ctx context.Context, request CustomerCreateQuoteRequestObject) (CustomerCreateQuoteResponseObject, error) {
@@ -194,6 +243,61 @@ func appOrderToHttpOrder(order app.Order, restaurantName string) CustomerPlaceOr
 	}
 }
 
+func (h Handler) CourierReportDelivery(ctx context.Context, request CourierReportDeliveryRequestObject) (CourierReportDeliveryResponseObject, error) {
+	if request.Params.CourierUUID.IsZero() {
+		return nil, common.NewUnauthorizedError("missing-courier-uuid", "courier UUID is required")
+	}
+
+	err := h.service.CourierReportDelivery(
+		ctx,
+		request.Params.CourierUUID,
+		request.Body.OrderUuid,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return CourierReportDelivery202Response{}, nil
+}
+
+func (h Handler) CourierReportPickup(ctx context.Context, request CourierReportPickupRequestObject) (CourierReportPickupResponseObject, error) {
+	if request.Params.CourierUUID.IsZero() {
+		return nil, common.NewUnauthorizedError("missing-courier-uuid", "courier UUID is required")
+	}
+
+	err := h.service.CourierReportDeliveryPickup(
+		ctx,
+		request.Params.CourierUUID,
+		request.Body.OrderUuid,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return CourierReportPickup202Response{}, nil
+}
+
+func (h Handler) CustomerListRestaurants(ctx context.Context, request CustomerListRestaurantsRequestObject) (CustomerListRestaurantsResponseObject, error) {
+	restaurants, err := h.restaurantReader.ListRestaurants(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var httpRestaurants []Restaurant
+	for _, r := range restaurants {
+		httpRestaurants = append(httpRestaurants, Restaurant{
+			Uuid:        r.RestaurantUUID,
+			Name:        r.Name,
+			Address:     sharedAddressToOpenapiAddress(r.Address),
+			Description: r.Description,
+		})
+	}
+
+	return CustomerListRestaurants200JSONResponse{
+		Restaurants: httpRestaurants,
+	}, nil
+}
+
 func (h Handler) OnboardRestaurant(ctx context.Context, request OnboardRestaurantRequestObject) (OnboardRestaurantResponseObject, error) {
 	if request.Params.OperatorUUID.IsZero() {
 		return nil, common.NewUnauthorizedError("missing-operator-uuid", "operator UUID is required")
@@ -232,6 +336,32 @@ func (h Handler) OnboardRestaurant(ctx context.Context, request OnboardRestauran
 	return OnboardRestaurant204Response{}, nil
 }
 
+func (h Handler) CustomerGetRestaurantMenu(ctx context.Context, request CustomerGetRestaurantMenuRequestObject) (CustomerGetRestaurantMenuResponseObject, error) {
+	menu, err := h.restaurantReader.GetRestaurantMenu(ctx, request.RestaurantUuid)
+	if err != nil {
+		return nil, err
+	}
+
+	var httpMenuItems []MenuItem
+	for _, item := range menu.Positions {
+		httpMenuItems = append(httpMenuItems, MenuItem{
+			Uuid:       item.MenuItemUUID,
+			Name:       item.Name,
+			GrossPrice: item.GrossPrice,
+			Ordering:   float32(item.Ordering),
+		})
+	}
+
+	return CustomerGetRestaurantMenu200JSONResponse{
+		Address:        sharedAddressToOpenapiAddress(menu.Address),
+		Currency:       menu.Currency,
+		Description:    menu.Description,
+		Items:          httpMenuItems,
+		RestaurantName: menu.RestaurantName,
+		RestaurantUuid: request.RestaurantUuid,
+	}, nil
+}
+
 func openapiAddressToSharedAddress(addr Address) (shared.Address, error) {
 	sharedAddr, err := shared.NewAddress(
 		addr.Line1,
@@ -268,104 +398,6 @@ func (h Handler) ListMenuItems(ctx context.Context, request ListMenuItemsRequest
 	}
 
 	return ListMenuItems200JSONResponse(items), nil
-}
-
-func (h Handler) RestaurantAcceptOrder(ctx context.Context, request RestaurantAcceptOrderRequestObject) (RestaurantAcceptOrderResponseObject, error) {
-	if request.Params.RestaurantUUID.IsZero() {
-		return nil, common.NewUnauthorizedError("missing-restaurant-uuid", "restaurant UUID is required")
-	}
-
-	confirmedAt := time.Now()
-	err := h.service.AcceptOrder(ctx, request.Body.OrderUuid, confirmedAt, request.Params.RestaurantUUID)
-	if err != nil {
-		return nil, err
-	}
-
-	return RestaurantAcceptOrder202Response{}, nil
-}
-
-func (h Handler) RestaurantMarkOrderReadyForPickup(ctx context.Context, request RestaurantMarkOrderReadyForPickupRequestObject) (RestaurantMarkOrderReadyForPickupResponseObject, error) {
-	if request.Params.RestaurantUUID.IsZero() {
-		return nil, common.NewUnauthorizedError("missing-restaurant-uuid", "restaurant UUID is required")
-	}
-
-	readyForPickupAt := time.Now()
-	err := h.service.MarkOrderReadyForPickup(ctx, request.Body.OrderUuid, request.Params.RestaurantUUID, readyForPickupAt)
-	if err != nil {
-		return nil, err
-	}
-
-	return RestaurantMarkOrderReadyForPickup202Response{}, nil
-}
-
-func (h Handler) CourierAcceptDelivery(ctx context.Context, request CourierAcceptDeliveryRequestObject) (CourierAcceptDeliveryResponseObject, error) {
-	if request.Params.CourierUUID.IsZero() {
-		return nil, common.NewUnauthorizedError("missing-courier-uuid", "courier UUID is required")
-	}
-
-	err := h.service.AcceptDelivery(ctx, request.Params.CourierUUID, request.Body.OrderUuid)
-	if err != nil {
-		return nil, err
-	}
-
-	return CourierAcceptDelivery202Response{}, nil
-}
-
-func (h Handler) CourierReportPickup(ctx context.Context, request CourierReportPickupRequestObject) (CourierReportPickupResponseObject, error) {
-	if request.Params.CourierUUID.IsZero() {
-		return nil, common.NewUnauthorizedError("missing-courier-uuid", "courier UUID is required")
-	}
-
-	err := h.service.ReportPickup(ctx, request.Params.CourierUUID, request.Body.OrderUuid)
-	if err != nil {
-		return nil, err
-	}
-
-	return CourierReportPickup202Response{}, nil
-}
-
-func (h Handler) CourierReportDelivery(ctx context.Context, request CourierReportDeliveryRequestObject) (CourierReportDeliveryResponseObject, error) {
-	if request.Params.CourierUUID.IsZero() {
-		return nil, common.NewUnauthorizedError("missing-courier-uuid", "courier UUID is required")
-	}
-
-	err := h.service.ReportDelivery(ctx, request.Params.CourierUUID, request.Body.OrderUuid)
-	if err != nil {
-		return nil, err
-	}
-
-	return CourierReportDelivery202Response{}, nil
-}
-
-func (h Handler) CustomerListRestaurants(ctx context.Context, request CustomerListRestaurantsRequestObject) (CustomerListRestaurantsResponseObject, error) {
-	restaurants, err := h.readModel.ListRestaurants(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return CustomerListRestaurants200JSONResponse{
-		Restaurants: restaurants,
-	}, nil
-}
-
-func (h Handler) CustomerGetRestaurantMenu(ctx context.Context, request CustomerGetRestaurantMenuRequestObject) (CustomerGetRestaurantMenuResponseObject, error) {
-	restaurant, err := h.readModel.CustomerGetRestaurant(ctx, request.RestaurantUuid)
-	if err != nil {
-		return nil, err
-	}
-
-	menuItems, err := h.readModel.CustomerGetRestaurantMenu(ctx, request.RestaurantUuid)
-	if err != nil {
-		return nil, err
-	}
-	return CustomerGetRestaurantMenu200JSONResponse{
-		RestaurantName: restaurant.Name,
-		Address:        restaurant.Address,
-		Currency:       restaurant.Currency,
-		Description:    restaurant.Description,
-		RestaurantUuid: request.RestaurantUuid,
-		Items:          menuItems,
-	}, nil
 }
 
 func Register(ctx context.Context, e EchoRouter, handler Handler) error {

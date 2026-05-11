@@ -44,25 +44,13 @@ func (r *CourierRepository) RegisterCourier(ctx context.Context, courierUUID app
 	})
 }
 
-func (r *CourierRepository) GetCourier(ctx context.Context, courierUUID app.CourierUUID) (app.Courier, error) {
-	db := dbmodels.New(r.db)
+func (r *CourierRepository) GetCourierCity(ctx context.Context, courierUUID app.CourierUUID) (string, error) {
+	queries := dbmodels.New(r.db)
 
-	courier, err := db.GetCourierByUUID(ctx, courierUUID)
+	city, err := queries.GetCourierCity(ctx, courierUUID)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return app.Courier{}, common.NewNotFoundError(
-				"courier_not_found",
-				"Courier with UUID %s not found",
-				courierUUID,
-			)
-		}
-		return app.Courier{}, fmt.Errorf("failed to get courier by uuid: %w", err)
+		return "", fmt.Errorf("failed to get courier city: %w", err)
 	}
 
-	return app.Courier{
-		CourierUUID: courier.CourierUuid,
-		Name:        courier.Name,
-		PhoneNumber: courier.PhoneNumber,
-		City:        courier.City,
-	}, nil
+	return city, nil
 }

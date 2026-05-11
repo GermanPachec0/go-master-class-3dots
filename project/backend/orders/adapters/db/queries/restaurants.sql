@@ -45,6 +45,15 @@ WHERE
 	restaurant_uuid = $1
 ;
 
+-- name: ListRestaurants :many
+SELECT
+	*
+FROM
+	orders.restaurants
+ORDER BY
+	name ASC
+;
+
 -- name: GetRestaurantMenu :many
 SELECT
 	sqlc.embed(restaurant_menu_items)
