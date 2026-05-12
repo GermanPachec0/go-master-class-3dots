@@ -51,123 +51,40 @@ func (r ReadModel) ListMenuItemsWithRestaurant(ctx context.Context, filter http.
 	return items, nil
 }
 
-func (r ReadModel) ListRestaurants(ctx context.Context) ([]http.Restaurant, error) {
-	queries := dbmodels.New(r.db)
-
-	rows, err := queries.ListRestaurants(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query restaurants: %w", err)
-	}
-
-	restaurants := make([]http.Restaurant, 0, len(rows))
-	for _, row := range rows {
-
-		address := http.Address{
-			CountryCode: row.Address.CountryCode,
-			City:        row.Address.City,
-			Line1:       row.Address.Line1,
-			Line2:       row.Address.Line2,
-			PostalCode:  row.Address.PostalCode,
-		}
-		restaurants = append(restaurants, http.Restaurant{
-			Uuid:        row.RestaurantUuid,
-			Name:        row.Name,
-			Description: row.Description,
-			Address:     address,
-			Currency:    row.Currency,
-		})
-	}
-
-	return restaurants, nil
-}
-
-func (r ReadModel) CustomerGetRestaurantMenu(ctx context.Context, restaurantUUID app.RestaurantUUID) ([]http.MenuItem, error) {
-	queries := dbmodels.New(r.db)
-
-	rows, err := queries.GetRestaurantMenu(ctx, restaurantUUID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query restaurant menu: %w", err)
-	}
-
-	menuItems := make([]http.MenuItem, 0, len(rows))
-	for _, row := range rows {
-		menuItems = append(menuItems, http.MenuItem{
-			Uuid:       row.OrdersRestaurantMenuItem.RestaurantMenuItemUuid,
-			Name:       row.OrdersRestaurantMenuItem.Name,
-			GrossPrice: row.OrdersRestaurantMenuItem.GrossPrice,
-			Ordering:   float32(row.OrdersRestaurantMenuItem.Ordering),
-		})
-	}
-
-	return menuItems, nil
-}
-
-func (r ReadModel) CustomerGetRestaurant(ctx context.Context, restaurantUUID app.RestaurantUUID) (http.Restaurant, error) {
-	queries := dbmodels.New(r.db)
-
-	row, err := queries.GetRestaurant(ctx, restaurantUUID)
-	if err != nil {
-		return http.Restaurant{}, fmt.Errorf("failed to query restaurant: %w", err)
-	}
-
-	address := http.Address{
-		CountryCode: row.Address.CountryCode,
-		City:        row.Address.City,
-		Line1:       row.Address.Line1,
-		Line2:       row.Address.Line2,
-		PostalCode:  row.Address.PostalCode,
-	}
-
-	return http.Restaurant{
-		Uuid:        row.RestaurantUuid,
-		Name:        row.Name,
-		Description: row.Description,
-		Address:     address,
-		Currency:    row.Currency,
-	}, nil
-}
-
 func (r ReadModel) ListCustomerOrders(ctx context.Context, customerUUID app.CustomerUUID) ([]http.CustomerOrder, error) {
 	queries := dbmodels.New(r.db)
 
-	rows, err := queries.ListCustomerOrders(ctx, customerUUID)
+	dbOrders, err := queries.GetCustomerOrders(ctx, customerUUID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query customer orders: %w", err)
+		return nil, fmt.Errorf("failed to get customer orders: %w", err)
 	}
 
-	orders := make([]http.CustomerOrder, 0, len(rows))
-	for _, row := range rows {
-		restaurantName, err := queries.GetRestaurantName(ctx, row.RestaurantUuid)
-		if err != nil {
-			return nil, fmt.Errorf("failed to query restaurant name for order %s: %w", row.OrderUuid.String(), err)
-		}
-
-		deliveryAddress := http.Address{
-			CountryCode: row.DeliveryAddress.CountryCode,
-			City:        row.DeliveryAddress.City,
-			Line1:       row.DeliveryAddress.Line1,
-			Line2:       row.DeliveryAddress.Line2,
-			PostalCode:  row.DeliveryAddress.PostalCode,
-		}
-
+	orders := make([]http.CustomerOrder, 0, len(dbOrders))
+	for _, dbOrder := range dbOrders {
 		orders = append(orders, http.CustomerOrder{
-			CourierAcceptedAt:     row.CourierAcceptedAt,
-			CourierUuid:           row.CourierUuid,
-			Currency:              row.Currency,
-			DeliveredAt:           row.DeliveredAt,
-			DeliveryAddress:       deliveryAddress,
-			DeliveryFeeGross:      row.DeliveryFeeGross,
-			ItemsSubtotalGross:    row.ItemsSubtotalGross,
-			OrderUuid:             row.OrderUuid,
-			OrderedAt:             row.OrderedAt,
-			PickedUpAt:            row.PickedUpAt,
-			RestaurantConfirmedAt: row.RestaurantConfirmedAt,
-			RestaurantName:        restaurantName,
-			RestaurantPreparedAt:  row.RestaurantPreparedAt,
-			RestaurantUuid:        row.RestaurantUuid,
-			ServiceFeeGross:       row.ServiceFeeGross,
-			TotalGross:            row.TotalAmountGross,
-			TotalTax:              row.TotalTax,
+			dbOrder.CourierAcceptedAt,
+			dbOrder.CourierUuid,
+			dbOrder.Currency,
+			dbOrder.DeliveredAt,
+			http.Address{
+				dbOrder.DeliveryAddress.City,
+				dbOrder.DeliveryAddress.CountryCode,
+				dbOrder.DeliveryAddress.Line1,
+				dbOrder.DeliveryAddress.Line2,
+				dbOrder.DeliveryAddress.PostalCode,
+			},
+			dbOrder.DeliveryFeeGross,
+			dbOrder.ItemsSubtotalGross,
+			dbOrder.OrderUuid,
+			dbOrder.OrderedAt,
+			dbOrder.RestaurantConfirmedAt,
+			dbOrder.RestaurantConfirmedAt,
+			dbOrder.RestaurantName,
+			dbOrder.RestaurantPreparedAt,
+			dbOrder.RestaurantUuid,
+			dbOrder.ServiceFeeGross,
+			dbOrder.TotalAmountGross,
+			dbOrder.TotalTax,
 		})
 	}
 
@@ -177,24 +94,24 @@ func (r ReadModel) ListCustomerOrders(ctx context.Context, customerUUID app.Cust
 func (r ReadModel) ListRestaurantOrders(ctx context.Context, restaurantUUID app.RestaurantUUID) ([]http.RestaurantOrder, error) {
 	queries := dbmodels.New(r.db)
 
-	rows, err := queries.ListRestaurantOrders(ctx, restaurantUUID)
+	dbOrders, err := queries.GetRestaurantOrders(ctx, restaurantUUID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query restaurant orders: %w", err)
+		return nil, err
 	}
 
-	orders := make([]http.RestaurantOrder, 0, len(rows))
-	for _, row := range rows {
+	orders := make([]http.RestaurantOrder, 0, len(dbOrders))
+	for _, dbOrder := range dbOrders {
 		orders = append(orders, http.RestaurantOrder{
-			CourierAcceptedAt:     row.CourierAcceptedAt,
-			CourierUuid:           row.CourierUuid,
-			DeliveredAt:           row.DeliveredAt,
-			ItemsSubtotalGross:    row.ItemsSubtotalGross,
-			OrderUuid:             row.OrderUuid,
-			OrderedAt:             row.OrderedAt,
-			PickedUpAt:            row.PickedUpAt,
-			RestaurantConfirmedAt: row.RestaurantConfirmedAt,
-			RestaurantPreparedAt:  row.RestaurantPreparedAt,
-			CustomerUuid:          row.CustomerUuid,
+			dbOrder.CourierAcceptedAt,
+			dbOrder.CourierUuid,
+			dbOrder.CustomerUuid,
+			dbOrder.DeliveredAt,
+			dbOrder.ItemsSubtotalGross,
+			dbOrder.OrderUuid,
+			dbOrder.OrderedAt,
+			dbOrder.PickedUpAt,
+			dbOrder.RestaurantConfirmedAt,
+			dbOrder.RestaurantPreparedAt,
 		})
 	}
 
@@ -204,33 +121,34 @@ func (r ReadModel) ListRestaurantOrders(ctx context.Context, restaurantUUID app.
 func (r ReadModel) ListAssignedCourierOrders(ctx context.Context, courierUUID app.CourierUUID) ([]http.CourierOrder, error) {
 	queries := dbmodels.New(r.db)
 
-	rows, err := queries.ListAssignedCourierOrders(ctx, &courierUUID)
+	// Get orders assigned to this courier
+	dbOrders, err := queries.GetCourierOrders(ctx, &courierUUID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query assigned courier orders: %w", err)
+		return nil, fmt.Errorf("failed to get assigned orders: %w", err)
 	}
 
-	orders := make([]http.CourierOrder, 0, len(rows))
-	for _, row := range rows {
+	orders := make([]http.CourierOrder, 0, len(dbOrders))
+	for _, dbOrder := range dbOrders {
 		orders = append(orders, http.CourierOrder{
-			AcceptedByCourierAt:   row.CourierAcceptedAt,
-			DeliveredAt:           row.DeliveredAt,
-			OrderUuid:             row.OrderUuid,
-			OrderedAt:             row.OrderedAt,
-			PickedUpAt:            row.PickedUpAt,
-			RestaurantConfirmedAt: row.RestaurantConfirmedAt,
-			RestaurantPreparedAt:  row.RestaurantPreparedAt,
-			CustomerUuid:          row.CustomerUuid,
-			RestaurantUuid:        row.RestaurantUuid,
-			CourierUuid:           row.CourierUuid,
-			DeliveryAddress: http.Address{
-				City:        row.DeliveryAddress.City,
-				CountryCode: row.DeliveryAddress.CountryCode,
-				Line1:       row.DeliveryAddress.Line1,
-				Line2:       row.DeliveryAddress.Line2,
-				PostalCode:  row.DeliveryAddress.PostalCode,
+			dbOrder.CourierAcceptedAt,
+			dbOrder.CourierUuid,
+			dbOrder.CustomerUuid,
+			dbOrder.DeliveredAt,
+			http.Address{
+				dbOrder.DeliveryAddress.City,
+				dbOrder.DeliveryAddress.CountryCode,
+				dbOrder.DeliveryAddress.Line1,
+				dbOrder.DeliveryAddress.Line2,
+				dbOrder.DeliveryAddress.PostalCode,
 			},
-			ItemsSubtotalGross: row.ItemsSubtotalGross,
-			RestaurantName:     row.RestaurantName,
+			dbOrder.ItemsSubtotalGross,
+			dbOrder.OrderUuid,
+			dbOrder.OrderedAt,
+			dbOrder.PickedUpAt,
+			dbOrder.RestaurantConfirmedAt,
+			dbOrder.RestaurantName,
+			dbOrder.RestaurantPreparedAt,
+			dbOrder.RestaurantUuid,
 		})
 	}
 
@@ -240,33 +158,33 @@ func (r ReadModel) ListAssignedCourierOrders(ctx context.Context, courierUUID ap
 func (r ReadModel) ListAvailableOrdersForCourier(ctx context.Context, courierUUID app.CourierUUID) ([]http.CourierOrder, error) {
 	queries := dbmodels.New(r.db)
 
-	rows, err := queries.ListAvailableOrdersForCourier(ctx, courierUUID)
+	dbOrders, err := queries.GetAvailableOrdersForCourier(ctx, courierUUID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query available orders for courier: %w", err)
+		return nil, fmt.Errorf("failed to get available orders: %w", err)
 	}
 
-	orders := make([]http.CourierOrder, 0, len(rows))
-	for _, row := range rows {
+	orders := make([]http.CourierOrder, 0, len(dbOrders))
+	for _, dbOrder := range dbOrders {
 		orders = append(orders, http.CourierOrder{
-			OrderUuid:             row.OrderUuid,
-			OrderedAt:             row.OrderedAt,
-			RestaurantConfirmedAt: row.RestaurantConfirmedAt,
-			RestaurantPreparedAt:  row.RestaurantPreparedAt,
-			CustomerUuid:          row.CustomerUuid,
-			RestaurantUuid:        row.RestaurantUuid,
-			RestaurantName:        row.RestaurantName,
-			AcceptedByCourierAt:   row.CourierAcceptedAt,
-			CourierUuid:           row.CourierUuid,
-			DeliveredAt:           row.DeliveredAt,
-			PickedUpAt:            row.PickedUpAt,
-			ItemsSubtotalGross:    row.ItemsSubtotalGross,
-			DeliveryAddress: http.Address{
-				City:        row.DeliveryAddress.City,
-				CountryCode: row.DeliveryAddress.CountryCode,
-				Line1:       row.DeliveryAddress.Line1,
-				Line2:       row.DeliveryAddress.Line2,
-				PostalCode:  row.DeliveryAddress.PostalCode,
+			dbOrder.CourierAcceptedAt,
+			dbOrder.CourierUuid,
+			dbOrder.CustomerUuid,
+			dbOrder.DeliveredAt,
+			http.Address{
+				dbOrder.DeliveryAddress.City,
+				dbOrder.DeliveryAddress.CountryCode,
+				dbOrder.DeliveryAddress.Line1,
+				dbOrder.DeliveryAddress.Line2,
+				dbOrder.DeliveryAddress.PostalCode,
 			},
+			dbOrder.ItemsSubtotalGross,
+			dbOrder.OrderUuid,
+			dbOrder.OrderedAt,
+			dbOrder.PickedUpAt,
+			dbOrder.RestaurantConfirmedAt,
+			dbOrder.RestaurantName,
+			dbOrder.RestaurantPreparedAt,
+			dbOrder.RestaurantUuid,
 		})
 	}
 

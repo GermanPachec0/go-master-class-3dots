@@ -126,6 +126,254 @@ type AddQuoteItemsParams struct {
 	Quantity      int32
 }
 
+const getAvailableOrdersForCourier = `-- name: GetAvailableOrdersForCourier :many
+SELECT
+	orders.order_uuid,
+	orders.customer_uuid,
+	orders.courier_uuid,
+	orders.ordered_at,
+	orders.restaurant_confirmed_at,
+	orders.courier_accepted_at,
+	orders.restaurant_prepared_at,
+	orders.picked_up_at,
+	orders.delivered_at,
+	orders.items_subtotal_gross,
+	orders.delivery_address,
+	orders.restaurant_uuid,
+	orders.currency,
+	restaurants.name AS restaurant_name
+FROM
+	orders.orders AS orders
+	INNER JOIN orders.restaurants restaurants USING (restaurant_uuid)
+WHERE
+	orders.restaurant_confirmed_at IS NOT NULL AND
+	orders.courier_uuid IS NULL AND
+	orders.delivered_at IS NULL AND
+	(orders.delivery_address ->> 'city') = (
+		SELECT
+			city
+		FROM
+			orders.couriers
+		WHERE
+			couriers.courier_uuid = $1
+	)
+`
+
+type GetAvailableOrdersForCourierRow struct {
+	OrderUuid             app.OrderUUID
+	CustomerUuid          app.CustomerUUID
+	CourierUuid           *app.CourierUUID
+	OrderedAt             time.Time
+	RestaurantConfirmedAt *time.Time
+	CourierAcceptedAt     *time.Time
+	RestaurantPreparedAt  *time.Time
+	PickedUpAt            *time.Time
+	DeliveredAt           *time.Time
+	ItemsSubtotalGross    decimal.Decimal
+	DeliveryAddress       shared.Address
+	RestaurantUuid        app.RestaurantUUID
+	Currency              shared.Currency
+	RestaurantName        string
+}
+
+func (q *Queries) GetAvailableOrdersForCourier(ctx context.Context, courierUuid app.CourierUUID) ([]GetAvailableOrdersForCourierRow, error) {
+	rows, err := q.db.Query(ctx, getAvailableOrdersForCourier, courierUuid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetAvailableOrdersForCourierRow{}
+	for rows.Next() {
+		var i GetAvailableOrdersForCourierRow
+		if err := rows.Scan(
+			&i.OrderUuid,
+			&i.CustomerUuid,
+			&i.CourierUuid,
+			&i.OrderedAt,
+			&i.RestaurantConfirmedAt,
+			&i.CourierAcceptedAt,
+			&i.RestaurantPreparedAt,
+			&i.PickedUpAt,
+			&i.DeliveredAt,
+			&i.ItemsSubtotalGross,
+			&i.DeliveryAddress,
+			&i.RestaurantUuid,
+			&i.Currency,
+			&i.RestaurantName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getCourierOrders = `-- name: GetCourierOrders :many
+SELECT
+	orders.order_uuid,
+	orders.customer_uuid,
+	orders.courier_uuid,
+	orders.ordered_at,
+	orders.restaurant_confirmed_at,
+	orders.courier_accepted_at,
+	orders.restaurant_prepared_at,
+	orders.picked_up_at,
+	orders.delivered_at,
+	orders.items_subtotal_gross,
+	orders.delivery_address,
+	orders.restaurant_uuid,
+	orders.currency,
+	restaurants.name AS restaurant_name
+FROM
+	orders.orders AS orders
+	INNER JOIN orders.restaurants restaurants USING (restaurant_uuid)
+WHERE
+	orders.courier_uuid = $1
+ORDER BY
+	orders.ordered_at DESC
+`
+
+type GetCourierOrdersRow struct {
+	OrderUuid             app.OrderUUID
+	CustomerUuid          app.CustomerUUID
+	CourierUuid           *app.CourierUUID
+	OrderedAt             time.Time
+	RestaurantConfirmedAt *time.Time
+	CourierAcceptedAt     *time.Time
+	RestaurantPreparedAt  *time.Time
+	PickedUpAt            *time.Time
+	DeliveredAt           *time.Time
+	ItemsSubtotalGross    decimal.Decimal
+	DeliveryAddress       shared.Address
+	RestaurantUuid        app.RestaurantUUID
+	Currency              shared.Currency
+	RestaurantName        string
+}
+
+func (q *Queries) GetCourierOrders(ctx context.Context, courierUuid *app.CourierUUID) ([]GetCourierOrdersRow, error) {
+	rows, err := q.db.Query(ctx, getCourierOrders, courierUuid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetCourierOrdersRow{}
+	for rows.Next() {
+		var i GetCourierOrdersRow
+		if err := rows.Scan(
+			&i.OrderUuid,
+			&i.CustomerUuid,
+			&i.CourierUuid,
+			&i.OrderedAt,
+			&i.RestaurantConfirmedAt,
+			&i.CourierAcceptedAt,
+			&i.RestaurantPreparedAt,
+			&i.PickedUpAt,
+			&i.DeliveredAt,
+			&i.ItemsSubtotalGross,
+			&i.DeliveryAddress,
+			&i.RestaurantUuid,
+			&i.Currency,
+			&i.RestaurantName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getCustomerOrders = `-- name: GetCustomerOrders :many
+SELECT
+	orders.order_uuid,
+	orders.restaurant_uuid,
+	orders.courier_uuid,
+	orders.delivery_address,
+	orders.ordered_at,
+	orders.restaurant_confirmed_at,
+	orders.courier_accepted_at,
+	orders.restaurant_prepared_at,
+	orders.picked_up_at,
+	orders.delivered_at,
+	orders.items_subtotal_gross,
+	orders.service_fee_gross,
+	orders.delivery_fee_gross,
+	orders.total_amount_gross,
+	orders.total_tax,
+	orders.currency,
+	restaurants.name AS restaurant_name
+FROM
+	orders.orders AS orders
+	INNER JOIN orders.restaurants restaurants USING (restaurant_uuid)
+WHERE
+	orders.customer_uuid = $1
+ORDER BY
+	orders.ordered_at DESC
+`
+
+type GetCustomerOrdersRow struct {
+	OrderUuid             app.OrderUUID
+	RestaurantUuid        app.RestaurantUUID
+	CourierUuid           *app.CourierUUID
+	DeliveryAddress       shared.Address
+	OrderedAt             time.Time
+	RestaurantConfirmedAt *time.Time
+	CourierAcceptedAt     *time.Time
+	RestaurantPreparedAt  *time.Time
+	PickedUpAt            *time.Time
+	DeliveredAt           *time.Time
+	ItemsSubtotalGross    decimal.Decimal
+	ServiceFeeGross       decimal.Decimal
+	DeliveryFeeGross      decimal.Decimal
+	TotalAmountGross      decimal.Decimal
+	TotalTax              decimal.Decimal
+	Currency              shared.Currency
+	RestaurantName        string
+}
+
+func (q *Queries) GetCustomerOrders(ctx context.Context, customerUuid app.CustomerUUID) ([]GetCustomerOrdersRow, error) {
+	rows, err := q.db.Query(ctx, getCustomerOrders, customerUuid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetCustomerOrdersRow{}
+	for rows.Next() {
+		var i GetCustomerOrdersRow
+		if err := rows.Scan(
+			&i.OrderUuid,
+			&i.RestaurantUuid,
+			&i.CourierUuid,
+			&i.DeliveryAddress,
+			&i.OrderedAt,
+			&i.RestaurantConfirmedAt,
+			&i.CourierAcceptedAt,
+			&i.RestaurantPreparedAt,
+			&i.PickedUpAt,
+			&i.DeliveredAt,
+			&i.ItemsSubtotalGross,
+			&i.ServiceFeeGross,
+			&i.DeliveryFeeGross,
+			&i.TotalAmountGross,
+			&i.TotalTax,
+			&i.Currency,
+			&i.RestaurantName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getMenuItemsForQuote = `-- name: GetMenuItemsForQuote :many
 SELECT
 	restaurant_menu_items.restaurant_menu_item_uuid, restaurant_menu_items.restaurant_uuid, restaurant_menu_items.name, restaurant_menu_items.gross_price, restaurant_menu_items.ordering, restaurant_menu_items.is_archived
@@ -169,7 +417,7 @@ const getOrder = `-- name: GetOrder :one
 SELECT
 	order_uuid, quote_uuid, customer_uuid, restaurant_uuid, courier_uuid, delivery_address, ordered_at, restaurant_confirmed_at, courier_accepted_at, restaurant_prepared_at, picked_up_at, delivered_at, items_subtotal_gross, service_fee_gross, delivery_fee_gross, total_amount_gross, total_tax, currency
 FROM
-	orders.orders
+	orders.orders AS orders
 WHERE
 	order_uuid = $1
 LIMIT 1
@@ -262,19 +510,86 @@ func (q *Queries) GetQuoteItems(ctx context.Context, quoteUuid app.QuoteUUID) ([
 	return items, nil
 }
 
+const getRestaurantOrders = `-- name: GetRestaurantOrders :many
+SELECT
+	orders.order_uuid,
+	orders.customer_uuid,
+	orders.courier_uuid,
+	orders.ordered_at,
+	orders.restaurant_confirmed_at,
+	orders.courier_accepted_at,
+	orders.restaurant_prepared_at,
+	orders.picked_up_at,
+	orders.delivered_at,
+	orders.items_subtotal_gross,
+	orders.currency
+FROM
+	orders.orders AS orders
+WHERE
+	orders.restaurant_uuid = $1
+ORDER BY
+	orders.ordered_at DESC
+`
+
+type GetRestaurantOrdersRow struct {
+	OrderUuid             app.OrderUUID
+	CustomerUuid          app.CustomerUUID
+	CourierUuid           *app.CourierUUID
+	OrderedAt             time.Time
+	RestaurantConfirmedAt *time.Time
+	CourierAcceptedAt     *time.Time
+	RestaurantPreparedAt  *time.Time
+	PickedUpAt            *time.Time
+	DeliveredAt           *time.Time
+	ItemsSubtotalGross    decimal.Decimal
+	Currency              shared.Currency
+}
+
+func (q *Queries) GetRestaurantOrders(ctx context.Context, restaurantUuid app.RestaurantUUID) ([]GetRestaurantOrdersRow, error) {
+	rows, err := q.db.Query(ctx, getRestaurantOrders, restaurantUuid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetRestaurantOrdersRow{}
+	for rows.Next() {
+		var i GetRestaurantOrdersRow
+		if err := rows.Scan(
+			&i.OrderUuid,
+			&i.CustomerUuid,
+			&i.CourierUuid,
+			&i.OrderedAt,
+			&i.RestaurantConfirmedAt,
+			&i.CourierAcceptedAt,
+			&i.RestaurantPreparedAt,
+			&i.PickedUpAt,
+			&i.DeliveredAt,
+			&i.ItemsSubtotalGross,
+			&i.Currency,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateOrder = `-- name: UpdateOrder :exec
 UPDATE
-    orders.orders
+	orders.orders
 SET
-    courier_uuid = COALESCE($2, courier_uuid),
-    ordered_at = COALESCE($3, ordered_at),
-    restaurant_confirmed_at = COALESCE($4, restaurant_confirmed_at),
-    courier_accepted_at = COALESCE($5, courier_accepted_at),
-    restaurant_prepared_at = COALESCE($6, restaurant_prepared_at),
-    picked_up_at = COALESCE($7, picked_up_at),
-    delivered_at = COALESCE($8, delivered_at)
+	courier_uuid = COALESCE($2, courier_uuid),
+	ordered_at = COALESCE($3, ordered_at),
+	restaurant_confirmed_at = COALESCE($4, restaurant_confirmed_at),
+	courier_accepted_at = COALESCE($5, courier_accepted_at),
+	restaurant_prepared_at = COALESCE($6, restaurant_prepared_at),
+	picked_up_at = COALESCE($7, picked_up_at),
+	delivered_at = COALESCE($8, delivered_at)
 WHERE
-    order_uuid = $1
+	order_uuid = $1
 `
 
 type UpdateOrderParams struct {

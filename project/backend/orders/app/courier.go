@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"eats/backend/common"
+	"eats/backend/common/log"
 )
 
 type CourierUUID struct {
@@ -17,16 +19,10 @@ type RegisterCourier struct {
 	PhoneNumber string
 	City        string
 }
-type Courier struct {
-	CourierUUID CourierUUID
-	Name        string
-	PhoneNumber string
-	City        string
-}
 
 type CourierRepository interface {
 	RegisterCourier(ctx context.Context, courierUUID CourierUUID, courier RegisterCourier) error
-	GetCourier(ctx context.Context, courierUUID CourierUUID) (Courier, error)
+	GetCourierCity(ctx context.Context, courierUUID CourierUUID) (string, error)
 }
 
 func (s *Service) RegisterCourier(ctx context.Context, req RegisterCourier) (CourierUUID, error) {
@@ -71,6 +67,110 @@ func (s *Service) RegisterCourier(ctx context.Context, req RegisterCourier) (Cou
 	}
 
 	return courierUUID, nil
+}
+
+func (s *Service) CourierAcceptDelivery(ctx context.Context, courierUUID CourierUUID, orderUUID OrderUUID) error {
+	courierCity, err := s.courierRepository.GetCourierCity(ctx, courierUUID)
+	if err != nil {
+		return fmt.Errorf("failed to get courier city: %w", err)
+	}
+
+	return s.orderRepository.UpdateOrder(
+		ctx,
+		orderUUID,
+		func(ctx context.Context, order Order) (Order, error) {
+			if order.CourierUUID != nil {
+				return Order{}, common.NewConflictError(
+					"already-accepted",
+					"order already accepted by another courier",
+				).WithInternalError(fmt.Errorf(
+					"order courier %s does not match provided courier %s",
+					order.CourierUUID,
+					courierUUID,
+				))
+			}
+
+			if order.DeliveryAddress.City != courierCity {
+				return Order{}, common.NewInvalidInputError(
+					"courier-out-of-delivery-zone",
+					"courier cannot accept orders outside their delivery zone",
+				).WithDetails([]common.ErrorDetails{{
+					EntityType: "order",
+					ErrorSlug:  "courier-out-of-delivery-zone",
+					Message:    fmt.Sprintf("courier operates in %s only", courierCity),
+				}})
+			}
+
+			order.CourierUUID = common.ToPtr(courierUUID)
+			order.CourierAcceptedAt = common.ToPtr(time.Now())
+
+			return order, nil
+		},
+	)
+}
+
+func (s *Service) CourierReportDeliveryPickup(ctx context.Context, courierUUID CourierUUID, orderUUID OrderUUID) error {
+	return s.orderRepository.UpdateOrder(
+		ctx,
+		orderUUID,
+		func(ctx context.Context, order Order) (Order, error) {
+			if err := checkCourierMatch(order.CourierUUID, courierUUID); err != nil {
+				return Order{}, err
+			}
+
+			if order.PickedUpAt != nil {
+				// Idempotent: the first pickup timestamp matters, we don't want to overwrite it.
+				log.FromContext(ctx).With("order_uuid", orderUUID).Warn("Order already marked as picked up")
+				return order, nil
+			}
+			order.PickedUpAt = common.ToPtr(time.Now())
+
+			return order, nil
+		},
+	)
+}
+
+func (s *Service) CourierReportDelivery(ctx context.Context, courierUUID CourierUUID, orderUUID OrderUUID) error {
+	return s.orderRepository.UpdateOrder(
+		ctx,
+		orderUUID,
+		func(ctx context.Context, order Order) (Order, error) {
+			if err := checkCourierMatch(order.CourierUUID, courierUUID); err != nil {
+				return Order{}, err
+			}
+
+			if order.DeliveredAt != nil {
+				// Idempotent: the first delivery timestamp matters, we don't want to overwrite it.
+				log.FromContext(ctx).With("order_uuid", orderUUID).Warn("Order already marked as delivered")
+				return order, nil
+			}
+			order.DeliveredAt = common.ToPtr(time.Now())
+
+			return order, nil
+		},
+	)
+}
+
+func checkCourierMatch(orderCourier *CourierUUID, courierUUID CourierUUID) error {
+	if orderCourier == nil {
+		return common.NewConflictError(
+			"no-courier-assigned",
+			"order does not have assigned courier",
+		).WithInternalError(fmt.Errorf("order courier is nil, provided courier %s", courierUUID))
+	}
+
+	if orderCourier.Equals(courierUUID.UUID) {
+		return nil
+	}
+
+	return common.NewForbiddenError(
+		"invalid-courier",
+		"order does not belong to the courier",
+	).WithInternalError(fmt.Errorf(
+		"order courier %s does not match provided courier %s",
+		orderCourier,
+		courierUUID,
+	))
 }
 
 func checkCustomerMatch(orderCustomer CustomerUUID, customerUUID CustomerUUID) error {

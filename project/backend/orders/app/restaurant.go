@@ -3,10 +3,12 @@ package app
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 
 	"eats/backend/common"
+	"eats/backend/common/log"
 	"eats/backend/common/shared"
 )
 
@@ -128,4 +130,25 @@ func (s *Service) OnboardRestaurant(ctx context.Context, restaurantUUID Restaura
 	}
 
 	return s.restaurantRepository.UpsertRestaurant(ctx, restaurantUUID, req)
+}
+
+func (s *Service) MarkOrderAsReadyForPickup(ctx context.Context, restaurantUUID RestaurantUUID, orderUUID OrderUUID) error {
+	return s.orderRepository.UpdateOrder(
+		ctx,
+		orderUUID,
+		func(ctx context.Context, order Order) (Order, error) {
+			if err := checkRestaurantMatch(order.RestaurantUUID, restaurantUUID); err != nil {
+				return Order{}, err
+			}
+
+			if order.RestaurantPreparedAt != nil {
+				// Idempotent: the first prepared timestamp matters, we don't want to overwrite it.
+				log.FromContext(ctx).With("order_uuid", orderUUID).Warn("Order already marked as ready for pickup")
+				return order, nil
+			}
+			order.RestaurantPreparedAt = common.ToPtr(time.Now())
+
+			return order, nil
+		},
+	)
 }
